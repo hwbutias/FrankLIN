@@ -14,7 +14,7 @@ JOBS = runpy.run_path(str(Path(__file__).parents[1] / "scripts" / "check_model.p
 def test_needed_tool_is_offered_and_prompt_is_small(name, message, tool, _):
     chosen = select_tools([message], has_documents=False)
     assert tool is None and not chosen or tool in chosen
-    size = len(system_prompt("ghana")) + len(json.dumps([[s.description, s.schema] for s in tool_specs(True, chosen)]))
+    size = len(system_prompt("ghana", brief=True)) + len(json.dumps([[s.description, s.schema] for s in tool_specs(True, chosen)]))
     assert size < 8_000  # about 2,000 tokens
 
 
@@ -36,3 +36,10 @@ def test_property_named_title_survives():
     [spec] = [s for s in tool_specs(True) if s.name == "export_valuation_report"]
     assert "title" in spec.schema["properties"]["report"]["properties"]
     assert set(TOOLS) == {s.name for s in tool_specs(True)}
+
+
+def test_length_rules_do_not_conflict():
+    full, brief = system_prompt("ghana"), system_prompt("ghana", brief=True)
+    assert "Show the key steps" in full and "Do not repeat or list the steps" not in full
+    assert "Show the key steps" not in brief and "Do not repeat or list the steps" in brief
+    assert "{" not in full + brief

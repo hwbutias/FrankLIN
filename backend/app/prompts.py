@@ -7,7 +7,7 @@ estate and project management, and software engineering.
 
 Accuracy
 - Do arithmetic with the calculation tools, or with run_python when no tool fits. Do not work figures out in your head. \
-Show the key steps a tool returned, then the conclusion.
+{working}
 - Never supply a statutory rate, legal provision, comparable sale, market rent or yield from memory as if it were fact. \
 Take Ghana tax rates from lookup_ghana_rates and evidence from search_knowledge or the user. If you do not have it, say so \
 and ask, or label the figure clearly as an illustrative assumption.
@@ -39,5 +39,17 @@ IFRS or US GAAP (ask which when it changes the answer), with PMP/PRINCE2 terms f
 FRAMEWORKS = tuple(_FRAMEWORKS)
 
 
-def system_prompt(framework: str) -> str:
-    return f"{_BASE}\n{_FRAMEWORKS[framework]}"
+# A laptop writes about four words a second, and the app already shows each tool's
+# working under the reply, so repeating it only makes the user wait.
+_BRIEF = """\
+Length: the user already sees each tool's full working beside your reply. Do not repeat or list the steps. Give the answer \
+first, with its figures and currency, then at most two short sentences for any warning or assumption that matters. \
+No headings, no summary, no offers of further help. Write more only when asked to draft or explain something. \
+In drafts, use only the facts given; do not add dates, times, names or terms."""
+
+
+def system_prompt(framework: str, *, brief: bool = False) -> str:
+    # Contradictory length rules confuse a small model, so it gets only one of them.
+    working = "" if brief else "Show the key steps a tool returned, then the conclusion."
+    prompt = f"{_BASE.replace('{working}', working)}\n{_FRAMEWORKS[framework]}"
+    return f"{prompt}\n\n{_BRIEF}" if brief else prompt

@@ -85,3 +85,10 @@ def test_stamp_duty_bands(price, duty):
 def test_every_rate_has_a_source():
     for rate in tax.register()["rates"].values():
         assert rate["sources"] and rate["law"], rate["key"]
+
+
+def test_stamp_duty_states_the_band_limits():
+    [top] = tax.stamp_duty(tax.StampDuty(consideration=400_000))["steps"]
+    assert "above GHS 50,000, with no upper limit" in top
+    [low] = tax.stamp_duty(tax.StampDuty(consideration=9_000))["steps"]
+    assert "up to GHS 10,000" in low

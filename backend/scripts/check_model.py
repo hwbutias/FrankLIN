@@ -84,8 +84,8 @@ def main() -> None:
         # Allow rounding to whole units.
         problems += [f"missing {n:,}" for n in expected if not any(abs(f - n) <= 1 for f in figures(text))]
         total, passed = total + 1, passed + (not problems)
-        print(f"{'FAIL' if problems else 'ok  '} {name:15} first sign {first or 0:5.0f}s, total {time.time() - start:5.0f}s  {'; '.join(problems)}", flush=True)
-        print("     " + " ".join(text.split())[:300], flush=True)
+        print(f"{'FAIL' if problems else 'ok  '} {name:15} first sign {first or 0:5.0f}s, total {time.time() - start:5.0f}s, {len(text.split()):3} words  {'; '.join(problems)}", flush=True)
+        print("     " + " ".join(text.split()), flush=True)
     print(f"{passed}/{total} passed")
 
 

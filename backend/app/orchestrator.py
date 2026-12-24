@@ -83,15 +83,15 @@ class Orchestrator:
         return history, requests
 
     async def run(self, conversation: Conversation, prompt: str, choice: str) -> AsyncIterator[dict]:
-        system = system_prompt(conversation.framework)
         history, requests = self._history(conversation)
         has_documents = bool(visible_documents(conversation.tenant_id, conversation.local_only))
         full_context = "\n".join(text for _, text in history)
 
-        def tools_for(p: Provider) -> tuple[list[ToolSpec], int]:
+        def setup_for(p: Provider) -> tuple[str, list[ToolSpec], int]:
+            system = system_prompt(conversation.framework, brief=p.small)
             only = select_tools(requests, has_documents=has_documents) if p.small else None
             specs = tool_specs(bool(self.sandbox_url), only)
-            return specs, estimate_tokens(system + json.dumps([[s.description, s.schema] for s in specs]))
+            return system, specs, estimate_tokens(system + json.dumps([[s.description, s.schema] for s in specs]))
 
         def limit(p: Provider) -> int:
             return int(p.context_tokens * (1 - REPLY_RESERVE))
@@ -101,12 +101,12 @@ class Orchestrator:
             full_context,
             local_only=conversation.local_only,
             choice=choice,
-            local_limit=limit(self.providers[LOCAL]) - tools_for(self.providers[LOCAL])[1],
+            local_limit=limit(self.providers[LOCAL]) - setup_for(self.providers[LOCAL])[2],
         )
         problems = []
         for name in decision.providers:
             provider = self.providers[name]
-            specs, overhead = tools_for(provider)
+            system, specs, overhead = setup_for(provider)
             if estimate_tokens(full_context) + overhead > limit(provider):
                 problems.append(f"{name}: the conversation is too long for {provider.model}")
                 continue

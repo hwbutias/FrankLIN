@@ -56,11 +56,18 @@ class StampDuty(BaseModel):
 
 def stamp_duty(p: StampDuty) -> dict:
     rate = register()["rates"]["stamp_duty_conveyance"]
-    band = next(b for b in rate["bands"] if b["up_to"] is None or p.consideration <= b["up_to"])
+    bands = rate["bands"]
+    index = next(i for i, b in enumerate(bands) if b["up_to"] is None or p.consideration <= b["up_to"])
+    band = bands[index]
+    # Spell the limits out: a model that is not told them makes them up.
+    if band["up_to"] is None:
+        limits = f"values above GHS {bands[index - 1]['up_to']:,}, with no upper limit"
+    else:
+        limits = f"values up to GHS {band['up_to']:,}"
     duty = p.consideration * band["percent"] / 100
     return {
         **_provenance(),
         "duty": duty,
         "note": rate["note"],
-        "steps": [f"{p.consideration:,.2f} falls in the {band['percent']}% band: duty = {duty:,.2f}"],
+        "steps": [f"The {band['percent']}% rate applies to {limits}: {p.consideration:,.2f} x {band['percent']}% = {duty:,.2f}"],
     }
