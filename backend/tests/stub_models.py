@@ -9,6 +9,7 @@ import json
 import re
 import sys
 import threading
+import time
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -61,7 +62,15 @@ class Stub(BaseHTTPRequestHandler):
         else:
             lines = [{"message": {"content": "Hello from "}}, {"message": {"content": "the local model."}}]
         lines.append({"message": {"content": ""}, "done": True, "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5})
-        self._send("\n".join(map(json.dumps, lines)), "application/x-ndjson")
+        if "slowly" not in last["content"]:
+            return self._send("\n".join(map(json.dumps, lines)), "application/x-ndjson")
+        self.send_response(200)
+        self.end_headers()
+        words = [{"message": {"content": f"word{i} "}} for i in range(20)]
+        for line in words + lines[-1:]:
+            self.wfile.write(json.dumps(line).encode() + b"\n")
+            self.wfile.flush()
+            time.sleep(self.server.delay)
 
     def _claude(self, body):
         content = body["messages"][-1]["content"]
@@ -107,7 +116,7 @@ class Stub(BaseHTTPRequestHandler):
 
 def serve(port=0):
     server = ThreadingHTTPServer(("127.0.0.1", port), Stub)
-    server.requests, server.fail = [], set()
+    server.requests, server.fail, server.delay = [], set(), 0.05
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 

@@ -18,8 +18,21 @@ if (-not ($lines -match '^FRANKLIN_API_TOKEN=.')) {
     $random.GetBytes($bytes)
     $token = [BitConverter]::ToString($bytes).Replace("-", "").ToLower()
     $lines = $lines -replace '^FRANKLIN_API_TOKEN=.*', "FRANKLIN_API_TOKEN=$token"
-    [IO.File]::WriteAllLines($envFile, $lines)  # UTF-8 without a byte order mark, which Docker needs
 }
+if (-not ($lines -match '^FRANKLIN_PASSWORD=.')) {
+    $alphabet = "abcdefghjkmnpqrstuvwxyz23456789"  # 31 characters, none easily confused
+    $random = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $one = New-Object byte[] 1
+    $letters = ""
+    while ($letters.Length -lt 16) {
+        $random.GetBytes($one)
+        if ($one[0] -lt 248) { $letters += $alphabet[$one[0] % 31] }  # 248 = 8 x 31, so every character is equally likely
+    }
+    $lines = $lines -replace '^FRANKLIN_PASSWORD=.*', ("FRANKLIN_PASSWORD=" + ($letters -replace '(.{4})(?=.)', '$1-'))
+}
+[IO.File]::WriteAllLines($envFile, $lines)  # UTF-8 without a byte order mark, which Docker needs
+$password = @($lines -match '^FRANKLIN_PASSWORD=.')[0] -replace '^FRANKLIN_PASSWORD=', ''
+if (-not $password) { Fail "Add a line to .env: FRANKLIN_PASSWORD=your password" }
 
 $model = @($lines -match '^FRANKLIN_LOCAL_MODEL=.')[0] -replace '^FRANKLIN_LOCAL_MODEL=', ''
 if (-not $model) { $model = "qwen3:4b-instruct" }
@@ -33,3 +46,4 @@ foreach ($name in @($model, "nomic-embed-text")) {
 docker compose up -d --build
 if ($LASTEXITCODE -ne 0) { Fail "Docker could not start FrankLIN. The messages above say why." }
 Write-Host "FrankLIN is ready: http://localhost:3000" -ForegroundColor Green
+Write-Host "Password: $password"

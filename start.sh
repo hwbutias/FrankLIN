@@ -14,6 +14,11 @@ if ! grep -q '^FRANKLIN_API_TOKEN=.' .env; then
   token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
   sed "s/^FRANKLIN_API_TOKEN=.*/FRANKLIN_API_TOKEN=$token/" .env > .env.new && mv .env.new .env
 fi
+if ! grep -q '^FRANKLIN_PASSWORD=.' .env; then
+  password=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' </dev/urandom | head -c 16 | sed 's/..../&-/g; s/-$//')
+  sed "s/^FRANKLIN_PASSWORD=.*/FRANKLIN_PASSWORD=$password/" .env > .env.new && mv .env.new .env
+fi
+grep -q '^FRANKLIN_PASSWORD=.' .env || fail "Add a line to .env: FRANKLIN_PASSWORD=your password"
 chmod 600 .env
 
 model=$(sed -n 's/^FRANKLIN_LOCAL_MODEL=//p' .env)
@@ -23,3 +28,4 @@ done
 
 docker compose up -d --build
 echo "FrankLIN is ready: http://localhost:3000"
+echo "Password: $(sed -n 's/^FRANKLIN_PASSWORD=//p' .env)"

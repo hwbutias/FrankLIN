@@ -1,5 +1,6 @@
 """Runs one user turn: route, stream, call tools, fall back, persist."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -175,7 +176,10 @@ class Orchestrator:
                 "cached_tokens": usage.cached_tokens,
                 "output_tokens": usage.output_tokens,
             }
-        finally:  # also when the user disconnects or the provider fails midway
+        except asyncio.CancelledError:
+            activity.append({"type": "note", "text": "Stopped."})
+            raise
+        finally:  # also when the user stops the reply or the provider fails midway
             if text.strip() or activity:
                 self._store_reply(conversation, provider, text.strip(), activity, usage)
 

@@ -1,6 +1,7 @@
 // Forwards browser calls to the FrankLIN API, adding the token server-side so
 // it never reaches the browser.
 import type { NextRequest } from "next/server";
+import { COOKIE, crossSite, validSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -8,10 +9,10 @@ const API = process.env.FRANKLIN_API_URL ?? "http://127.0.0.1:8000";
 const TOKEN = process.env.FRANKLIN_API_TOKEN ?? "";
 
 async function forward(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
-  // This proxy holds the credential, so other websites must not be able to use it.
-  const site = request.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin" && site !== "none") {
-    return Response.json({ detail: "Cross-site request refused" }, { status: 403 });
+  const refused = crossSite(request);
+  if (refused) return refused;
+  if (!validSession(request.cookies.get(COOKIE)?.value)) {
+    return Response.json({ detail: "Sign in again." }, { status: 401 });
   }
   const { path } = await params;
   const headers = new Headers();

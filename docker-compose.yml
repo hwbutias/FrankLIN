@@ -5,6 +5,7 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     environment:
       FRANKLIN_API_URL: http://api:8000
+      FRANKLIN_PASSWORD: ${FRANKLIN_PASSWORD:?set it in .env, see .env.example}
       FRANKLIN_API_TOKEN: ${FRANKLIN_API_TOKEN:?set it in .env, see .env.example}
     networks: [front]
     depends_on: [api]

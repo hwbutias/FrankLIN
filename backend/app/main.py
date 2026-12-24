@@ -19,6 +19,7 @@ from .providers.gemini import GeminiProvider
 from .providers.local import LocalProvider
 from .rag import Embedder, KnowledgeBase, RetrievalError, visible_documents
 from .routing import contains_sensitive_ids
+from .runs import Run, Runs
 
 CATEGORIES = ("report", "comparables", "standard", "regulation", "financial", "other")
 
@@ -38,7 +39,9 @@ async def lifespan(app: FastAPI):
         knowledge=app.state.knowledge,
         sandbox_url=s.sandbox_url,
     )
+    app.state.runs = Runs()
     yield
+    await app.state.runs.close()
     await qdrant.close()
 
 
@@ -92,40 +95,51 @@ class ConversationPatch(BaseModel):
     local_only: bool | None = None
 
 
-def _conversation_json(c: Conversation) -> dict:
-    return {"id": c.id, "title": c.title, "framework": c.framework, "local_only": c.local_only}
+def _conversation_json(c: Conversation, request: Request) -> dict:
+    return {
+        "id": c.id,
+        "title": c.title,
+        "framework": c.framework,
+        "local_only": c.local_only,
+        "running": request.app.state.runs.active(c.id),
+    }
 
 
 @app.get("/conversations")
-def list_conversations(tenant: Tenant):
+def list_conversations(request: Request, tenant: Tenant):
     with session() as db:
         rows = db.scalars(owned(Conversation, tenant).order_by(Conversation.created_at.desc()))
-        return [_conversation_json(c) for c in rows]
+        return [_conversation_json(c, request) for c in rows]
 
 
 @app.post("/conversations", status_code=201)
-def create_conversation(body: NewConversation, tenant: Tenant):
+def create_conversation(body: NewConversation, request: Request, tenant: Tenant):
     with session() as db:
         c = Conversation(tenant_id=tenant, title="New conversation", **body.model_dump())
         db.add(c)
         db.commit()
-        return _conversation_json(c)
+        return _conversation_json(c, request)
 
 
 @app.patch("/conversations/{conversation_id}")
-def update_conversation(conversation_id: str, body: ConversationPatch, tenant: Tenant):
+def update_conversation(conversation_id: str, body: ConversationPatch, request: Request, tenant: Tenant):
     with session() as db:
         c = _found(get_owned(db, Conversation, tenant, conversation_id))
+        if request.app.state.runs.active(conversation_id):
+            raise HTTPException(409, "Wait for the reply to finish, or stop it first.")
         if body.local_only is False and c.local_only:
             raise HTTPException(409, "Local-Only cannot be turned off: earlier messages may be confidential. Start a new conversation.")
         c.local_only = c.local_only or bool(body.local_only)
         c.framework = body.framework or c.framework
         db.commit()
-        return _conversation_json(c)
+        return _conversation_json(c, request)
 
 
 @app.delete("/conversations/{conversation_id}", status_code=204)
-def delete_conversation(conversation_id: str, tenant: Tenant):
+async def delete_conversation(conversation_id: str, request: Request, tenant: Tenant):
+    with session() as db:
+        _found(get_owned(db, Conversation, tenant, conversation_id))
+    await request.app.state.runs.stop(conversation_id)
     with session() as db:
         db.delete(_found(get_owned(db, Conversation, tenant, conversation_id)))
         db.commit()
@@ -160,6 +174,11 @@ class ChatBody(BaseModel):
 @app.post("/conversations/{conversation_id}/chat")
 async def chat(conversation_id: str, body: ChatBody, request: Request, tenant: Tenant):
     o: Orchestrator = request.app.state.orchestrator
+    runs: Runs = request.app.state.runs
+    if runs.active(conversation_id):
+        with session() as db:
+            _found(get_owned(db, Conversation, tenant, conversation_id))
+        raise HTTPException(409, "FrankLIN is still replying in this conversation.")
     try:
         conversation = o.begin(tenant, conversation_id, body.message, body.document_ids, body.model)
     except LookupError as e:
@@ -172,11 +191,26 @@ async def chat(conversation_id: str, body: ChatBody, request: Request, tenant: T
             row.title = " ".join(body.message.split())[:70]
             db.commit()
 
-    async def events():
-        async for event in o.run(conversation, body.message, body.model):
-            yield f"data: {json.dumps(event)}\n\n"
+    return _stream(runs.start(conversation_id, o.run(conversation, body.message, body.model)))
 
-    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+
+def _stream(run: Run) -> StreamingResponse:
+    return StreamingResponse(run.follow(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/conversations/{conversation_id}/stream")
+async def rejoin(conversation_id: str, request: Request, tenant: Tenant):
+    """Replay the current or just-finished reply from its start, then follow it."""
+    with session() as db:
+        _found(get_owned(db, Conversation, tenant, conversation_id))
+    return _stream(_found(request.app.state.runs.get(conversation_id)))
+
+
+@app.post("/conversations/{conversation_id}/stop", status_code=204)
+async def stop(conversation_id: str, request: Request, tenant: Tenant):
+    with session() as db:
+        _found(get_owned(db, Conversation, tenant, conversation_id))
+    await request.app.state.runs.stop(conversation_id)
 
 
 def _document_json(d: Document) -> dict:

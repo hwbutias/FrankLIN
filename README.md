@@ -15,7 +15,7 @@ This is Phase 1 (Core Personal Workspace) of the PRD: one user, one machine.
    | Windows (PowerShell) | `powershell -ExecutionPolicy Bypass -File start.ps1` |
    | macOS or Linux | `./start.sh` |
 
-3. Open http://localhost:3000. To stop, run `docker compose down`. Your data is kept.
+3. Open http://localhost:3000 and sign in with the password the script shows. To stop, run `docker compose down`. Your data is kept.
 
 An ordinary laptop is enough, ideally with 16 GB of memory; 8 GB is tight. The first words take several seconds without a
 graphics card. For harder work, add a Claude or Gemini key to `.env` and run the script again.
@@ -23,11 +23,24 @@ graphics card. For harder work, add a Claude or Gemini key to `.env` and run the
 On Linux, Ollama must also listen on the Docker bridge: set `OLLAMA_HOST=0.0.0.0` for its
 service and keep port 11434 closed to your network in the firewall.
 
-Without Docker:
+## Use it on your phone
+
+The phone is the screen; your computer still does the work, so it must be on and awake.
+
+1. Install [Tailscale](https://tailscale.com/download) on the computer and the phone, signed in to the same account.
+2. On the computer, run `tailscale serve --bg 3000`.
+3. Open the `https://...ts.net` address it prints on the phone and sign in.
+4. Add it to the home screen: Share, then Add to Home Screen (iPhone), or the menu, then Install or Add to Home screen (Android).
+
+Replies carry on if the phone locks or loses signal, and appear when you return. Do not use Tailscale Funnel or open port
+3000 to the internet: one password is not enough protection for client records.
+
+## Run it without Docker
+
 
 ```sh
 cd backend && uv sync && uv run uvicorn app.main:app --port 8000
-cd frontend && npm ci && npm run dev
+cd frontend && npm ci && FRANKLIN_PASSWORD=choose-one npm run dev
 ```
 
 `run_python` is offered only when `FRANKLIN_SANDBOX_URL` is set. Do not run `sandbox/server.py` outside its container:
