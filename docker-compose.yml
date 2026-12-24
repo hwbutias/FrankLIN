@@ -1,4 +1,6 @@
 # Phase 1: one user on one machine. Only the web app is published, on loopback.
+name: franklin # fixed, so data is found again whatever this folder is called
+
 services:
   web:
     build: ./frontend
