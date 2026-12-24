@@ -15,8 +15,9 @@ class Settings(BaseSettings):
     api_token: str = ""  # required on every request when set
 
     ollama_url: str = "http://localhost:11434"
-    local_model: str = "qwen3:8b"
-    local_context_tokens: int = 32_768
+    # Defaults suit a laptop with 8 GB of memory and no graphics card.
+    local_model: str = "qwen3:4b-instruct"
+    local_context_tokens: int = 8_192
     embed_model: str = "nomic-embed-text"
 
     claude_model: str = "claude-opus-5-6"

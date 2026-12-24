@@ -10,6 +10,7 @@ from . import ProviderError, ToolCall, ToolResult, ToolSpec, Turn
 
 class GeminiProvider:
     name = "gemini"
+    small = False
 
     def __init__(self, model: str, context_tokens: int):
         self.model, self.context_tokens = model, context_tokens

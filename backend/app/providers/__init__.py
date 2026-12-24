@@ -56,6 +56,7 @@ class Provider(Protocol):
     name: str
     model: str
     context_tokens: int
+    small: bool  # slow or limited: gets only the tools a request calls for
 
     async def available(self) -> bool: ...
 

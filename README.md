@@ -7,16 +7,20 @@ This is Phase 1 (Core Personal Workspace) of the PRD: one user, one machine.
 
 ## Run it
 
-You need Docker and [Ollama](https://ollama.com) on the host.
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and [Ollama](https://ollama.com/download), and start both.
+2. In this folder, run the start script. The first run downloads about 3 GB of models and builds the app; later runs take seconds.
 
-```sh
-ollama pull qwen3:8b
-ollama pull nomic-embed-text      # needed to upload and search documents
-cp .env.example .env              # set FRANKLIN_API_TOKEN; cloud keys are optional
-docker compose up --build
-```
+   | System | Command |
+   |---|---|
+   | Windows (PowerShell) | `powershell -ExecutionPolicy Bypass -File start.ps1` |
+   | macOS or Linux | `./start.sh` |
 
-Open http://localhost:3000. On Linux, Ollama must also listen on the Docker bridge: set `OLLAMA_HOST=0.0.0.0` for its
+3. Open http://localhost:3000. To stop, run `docker compose down`. Your data is kept.
+
+An ordinary laptop is enough, ideally with 16 GB of memory; 8 GB is tight. The first words take several seconds without a
+graphics card. For harder work, add a Claude or Gemini key to `.env` and run the script again.
+
+On Linux, Ollama must also listen on the Docker bridge: set `OLLAMA_HOST=0.0.0.0` for its
 service and keep port 11434 closed to your network in the firewall.
 
 Without Docker:
@@ -35,7 +39,8 @@ the container is the isolation.
    a Ghana Card or SSNIT number stays local unless you pick a cloud model yourself, routine requests go local, and complex
    or long ones go to Claude or Gemini. If a model fails before it has said anything, the next one is tried. The reply footer
    says which model answered and why.
-2. **Tools** (`backend/app/tools.py`). The model calls tested functions for valuations, DCF, WACC, VAT and stamp duty, searches
+2. **Tools** (`backend/app/tools.py`). The local model is shown only the tools a request calls for, because reading all of
+   them takes a laptop minutes. The model calls tested functions for valuations, DCF, WACC, VAT and stamp duty, searches
    your documents, runs Python, or exports files. Inputs are validated whichever model sent them.
 3. **Storage** (`backend/app/db.py`). Messages, documents and generated files are encrypted. Every row has a `tenant_id`.
 
@@ -59,6 +64,15 @@ Have a tax professional confirm them, then update the file.
 ## Settings
 
 Environment variables are listed in `backend/app/config.py` with the prefix `FRANKLIN_`.
+
+## Is the model good enough?
+
+`backend/scripts/check_model.py` gives a running FrankLIN jobs with known answers and reports what it got right and how
+long it took. Run it after changing model. With the Docker setup the API is not published, so run it inside:
+
+```sh
+docker compose exec api .venv/bin/python scripts/check_model.py
+```
 
 ## Tests
 

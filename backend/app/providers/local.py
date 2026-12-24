@@ -3,6 +3,7 @@ import uuid
 
 import httpx
 
+from ..routing import estimate_tokens
 from . import ProviderError, ToolCall, ToolResult, ToolSpec, Turn
 
 
@@ -10,6 +11,7 @@ class LocalProvider:
     """Open-weights models on the user's own hardware, served by Ollama."""
 
     name = "local"
+    small = True
 
     def __init__(self, base_url: str, model: str, context_tokens: int, transport: httpx.AsyncBaseTransport | None = None):
         self.model, self.context_tokens = model, context_tokens
@@ -44,11 +46,15 @@ class LocalSession:
         for r in results:
             content = f"ERROR: {r.content}" if r.is_error else r.content
             self.messages.append({"role": "tool", "tool_name": r.call.name, "content": content})
+        size = estimate_tokens(json.dumps([self.messages, self.tools], ensure_ascii=False))
+        if size > self.provider.context_tokens:  # Ollama would silently drop the start of the conversation
+            raise ProviderError("This no longer fits in the local model's memory. Start a new conversation or use a smaller document.")
         body = {
             "model": self.provider.model,
             "messages": self.messages,
             "tools": self.tools,
             "stream": True,
+            "keep_alive": "30m",  # reloading a model takes a laptop a long time
             # Ollama's default window is small and it truncates silently.
             "options": {"num_ctx": self.provider.context_tokens},
         }

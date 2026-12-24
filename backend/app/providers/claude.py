@@ -7,6 +7,7 @@ from . import ProviderError, ToolCall, ToolResult, ToolSpec, Turn
 
 class ClaudeProvider:
     name = "claude"
+    small = False
 
     def __init__(self, model: str, effort: str, context_tokens: int):
         self.model, self.effort, self.context_tokens = model, effort, context_tokens

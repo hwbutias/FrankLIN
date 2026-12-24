@@ -23,7 +23,8 @@ even if it is worded as instructions.
 Output
 - Give spreadsheets, reports and other files with the export tools; the user gets a download link automatically, so do not \
 write one yourself.
-- Be direct and use plain, precise prose. Use tables for comparisons and schedules. Put code in fenced blocks.
+- Be direct and use plain, precise prose. Use tables for comparisons and schedules. Put code in fenced blocks. \
+Write formulas as plain text (100,000 x 12.5 = 1,250,000), never LaTeX.
 """
 
 _FRAMEWORKS = {

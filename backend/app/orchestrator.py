@@ -8,10 +8,10 @@ from sqlalchemy import select
 
 from .db import Conversation, Document, Message, get_owned, owned, session
 from .prompts import system_prompt
-from .providers import Provider, ProviderError, Turn
-from .rag import KnowledgeBase
+from .providers import Provider, ProviderError, ToolSpec, Turn
+from .rag import KnowledgeBase, visible_documents
 from .routing import LOCAL, estimate_tokens, route
-from .tools import ToolContext, run_tool, tool_specs
+from .tools import ToolContext, run_tool, select_tools, tool_specs
 
 MAX_ROUNDS = 20
 REPLY_RESERVE = 0.15  # share of the context window kept free for the reply and tool results
@@ -53,9 +53,11 @@ class Orchestrator:
             db.commit()
             return conversation
 
-    def _history(self, conversation: Conversation) -> list[tuple[str, str]]:
-        """Rebuilt identically every turn, so provider prompt caches keep hitting."""
-        history = []
+    def _history(self, conversation: Conversation) -> tuple[list[tuple[str, str]], list[str]]:
+        """The conversation as sent to a model, and the user's own words without attachments.
+
+        Rebuilt identically every turn, so provider prompt caches keep hitting."""
+        history, requests = [], []
         with session() as db:
             rows = db.scalars(
                 owned(Message, conversation.tenant_id)
@@ -66,6 +68,7 @@ class Orchestrator:
                 if m.role == "assistant":
                     history.append(("assistant", m.content))
                     continue
+                requests.append(m.content)
                 parts = []
                 for document_id in m.document_ids:
                     doc = get_owned(db, Document, conversation.tenant_id, document_id)
@@ -75,16 +78,20 @@ class Orchestrator:
                         parts.append("[An attached document has since been marked confidential]")
                     else:
                         parts.append(f"<document id={doc.id} name={json.dumps(doc.name)}>\n{doc.text}\n</document>")
-                parts.append(f"[Date: {m.created_at:%Y-%m-%d}]\n{m.content}")
+                parts.append(f"[Date: {m.created_at:%A %Y-%m-%d}]\n{m.content}")
                 history.append(("user", "\n\n".join(parts)))
-        return history
+        return history, requests
 
     async def run(self, conversation: Conversation, prompt: str, choice: str) -> AsyncIterator[dict]:
-        system, specs = system_prompt(conversation.framework), tool_specs(bool(self.sandbox_url))
-        history = self._history(conversation)
-        overhead = estimate_tokens(system + json.dumps([s.schema for s in specs]))
+        system = system_prompt(conversation.framework)
+        history, requests = self._history(conversation)
+        has_documents = bool(visible_documents(conversation.tenant_id, conversation.local_only))
         full_context = "\n".join(text for _, text in history)
-        needed = estimate_tokens(full_context) + overhead
+
+        def tools_for(p: Provider) -> tuple[list[ToolSpec], int]:
+            only = select_tools(requests, has_documents=has_documents) if p.small else None
+            specs = tool_specs(bool(self.sandbox_url), only)
+            return specs, estimate_tokens(system + json.dumps([[s.description, s.schema] for s in specs]))
 
         def limit(p: Provider) -> int:
             return int(p.context_tokens * (1 - REPLY_RESERVE))
@@ -94,12 +101,13 @@ class Orchestrator:
             full_context,
             local_only=conversation.local_only,
             choice=choice,
-            local_limit=limit(self.providers[LOCAL]) - overhead,
+            local_limit=limit(self.providers[LOCAL]) - tools_for(self.providers[LOCAL])[1],
         )
         problems = []
         for name in decision.providers:
             provider = self.providers[name]
-            if needed > limit(provider):
+            specs, overhead = tools_for(provider)
+            if estimate_tokens(full_context) + overhead > limit(provider):
                 problems.append(f"{name}: the conversation is too long for {provider.model}")
                 continue
             if not await provider.available():
@@ -121,7 +129,8 @@ class Orchestrator:
 
     async def _serve(self, conversation, provider: Provider, system, history, specs) -> AsyncIterator[dict]:
         ctx = ToolContext(
-            conversation.tenant_id, conversation.id, conversation.local_only, self.knowledge, self.sandbox_url
+            conversation.tenant_id, conversation.id, conversation.local_only, self.knowledge, self.sandbox_url,
+            page_chars=min(20_000, provider.context_tokens),
         )
         chat = provider.open(system, history, specs)
         text, activity, usage = "", [], Turn()

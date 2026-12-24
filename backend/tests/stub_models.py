@@ -37,7 +37,7 @@ class Stub(BaseHTTPRequestHandler):
         self.wfile.write(body.encode())
 
     def do_GET(self):
-        self._send(json.dumps({"models": [{"name": "qwen3:8b"}, {"name": "nomic-embed-text:latest"}]}))
+        self._send(json.dumps({"models": [{"name": "qwen3:4b-instruct"}, {"name": "nomic-embed-text:latest"}]}))
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
