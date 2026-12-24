@@ -1,0 +1,56 @@
+# Phase 1: one user on one machine. Only the web app is published, on loopback.
+services:
+  web:
+    build: ./frontend
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      FRANKLIN_API_URL: http://api:8000
+      FRANKLIN_API_TOKEN: ${FRANKLIN_API_TOKEN:?set it in .env, see .env.example}
+    networks: [front]
+    depends_on: [api]
+
+  api:
+    build: ./backend
+    environment:
+      FRANKLIN_API_TOKEN: ${FRANKLIN_API_TOKEN:?set it in .env, see .env.example}
+      FRANKLIN_ENCRYPTION_KEY: ${FRANKLIN_ENCRYPTION_KEY:-}
+      FRANKLIN_QDRANT_URL: http://qdrant:6333
+      FRANKLIN_SANDBOX_URL: http://sandbox:8001
+      FRANKLIN_OLLAMA_URL: ${FRANKLIN_OLLAMA_URL:-http://host.docker.internal:11434}
+      FRANKLIN_LOCAL_MODEL: ${FRANKLIN_LOCAL_MODEL:-qwen3:8b}
+      FRANKLIN_CLAUDE_MODEL: ${FRANKLIN_CLAUDE_MODEL:-claude-opus-5-6}
+      FRANKLIN_GEMINI_MODEL: ${FRANKLIN_GEMINI_MODEL:-gemini-3.8-flash}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    # Ollama runs on the host so it can use the GPU / Apple Silicon.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["data:/data"]
+    networks: [front, store, jail]
+    depends_on: [qdrant, sandbox]
+
+  qdrant:
+    image: qdrant/qdrant:v1.21.0
+    volumes: ["vectors:/qdrant/storage"]
+    networks: [store]
+
+  sandbox:
+    build: ./sandbox
+    networks: [jail]
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    pids_limit: 256
+    cpus: 2
+
+networks:
+  front:
+  store:
+    internal: true
+  jail: # no route out; the only neighbour is the API, which needs a token
+    internal: true
+
+volumes:
+  data:
+  vectors:
